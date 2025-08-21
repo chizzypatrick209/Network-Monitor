@@ -217,20 +217,27 @@
 )
 
 (define-public (update-node-status (node-id (string-ascii 64)) (status (string-ascii 16)))
-  (let ((node-info (unwrap! (get-node-info node-id) ERR-NODE-NOT-FOUND))
-        (current-time (unwrap-panic (get-block-info? time (- block-height u1)))))
+  (let ((current-time (unwrap-panic (get-block-info? time (- block-height u1)))))
     (begin
       (asserts! (is-authorized tx-sender) ERR-NOT-AUTHORIZED)
+      (asserts! (> (len node-id) u0) ERR-INVALID-METRICS)
       (asserts! (> (len status) u0) ERR-INVALID-METRICS)
       
-      (map-set network-nodes
-        { node-id: node-id }
-        (merge node-info {
-          status: status,
-          last-updated: current-time
-        })
+      (let ((node-info (unwrap! (get-node-info node-id) ERR-NODE-NOT-FOUND)))
+        (begin
+          (map-set network-nodes
+            { node-id: node-id }
+            {
+              name: (get name node-info),
+              ip-address: (get ip-address node-info),
+              status: status,
+              created-at: (get created-at node-info),
+              last-updated: current-time
+            }
+          )
+          (ok true)
+        )
       )
-      (ok true)
     )
   )
 )
@@ -245,6 +252,9 @@
     (asserts! (and (<= max-packet-loss-percent u100) 
                    (<= max-cpu-usage-percent u100)
                    (<= max-memory-usage-percent u100)) ERR-INVALID-THRESHOLD)
+    (asserts! (> max-latency-ms u0) ERR-INVALID-THRESHOLD)
+    (asserts! (> min-bandwidth-mbps u0) ERR-INVALID-THRESHOLD)
+    (asserts! (> min-uptime-seconds u0) ERR-INVALID-THRESHOLD)
     
     (map-set performance-thresholds
       { node-id: node-id }
@@ -359,7 +369,7 @@
   )
 )
 
-;; Additional core monitoring functions with real implementations
+;; Additional core monitoring functions
 (define-public (get-node-metrics-history (node-id (string-ascii 64)) (start-time uint) (end-time uint))
   (begin
     (asserts! (is-some (get-node-info node-id)) ERR-NODE-NOT-FOUND)
